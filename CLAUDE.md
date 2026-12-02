@@ -24,7 +24,7 @@ Two consequences for how you work here:
 - **Meilisearch** via Laravel Scout — full-text search, with a database fallback (see Search)
 - **Spatie Media Library** — per-locale file/media management
 - **Spatie Translatable** — multilingual content (JSON columns; locales configured per-site at runtime)
-- **Translation.io** (`tio/laravel`, gettext mode) — UI string translation via the `t('...')` helper; compiled `.po`/`.mo` files live in `lang/gettext/<locale>/`
+- **gettext UI strings** via the `t('...')` helper and `set.locale` middleware of `tio/laravel`; compiled `.po`/`.mo` files live in `lang/gettext/<locale>/`. The Translation.io *service* is retired: its API key is hard-wired to `null` in `config/translation.php` and the `translation:sync*`/`translation:init` commands are replaced by `TranslationSyncDisabled`, because a sync overwrites the catalogues. Translations go through `translations:export` / `translations:import` (`docs/translation/README.md`)
 - **MySQL** — primary database. Tests run on SQLite `:memory:`, but a couple of code paths are MySQL-specific (`whereJsonContains` on `previous_slugs`; `EditTrove::isDuplicateDraftViolation()` keys on MySQL errno `1062`).
 - **spatie/laravel-permission** v8 — three fixed roles (`viewer`/`editor`/`admin`)
 - **parallax/filament-comments** — admin-panel comments on records, policy-gated via `FilamentCommentPolicy`
@@ -47,7 +47,8 @@ php artisan scout:sync-index-settings                         # push index-setti
 php artisan scout:import "App\Models\Trove"                   # reindex (also: App\Models\Collection)
 php artisan user:set-role user@example.com admin              # viewer|editor|admin; --force to demote the last admin
 php artisan troves:import list.csv --uploader=a@b.org --publish --dry-run  # bulk CSV import (format: docs/import/README.md)
-php artisan translation:sync                                  # push/pull UI strings to Translation.io (needs TRANSLATIONIO_KEY)
+php artisan translations:export                               # all site text as docx/txt per language for translators (docs/translation/README.md)
+php artisan translations:import <path> --dry-run              # bring translated docx back: UI strings -> lang/gettext, site content -> DB
 
 # Tests — Pest 4 on SQLite :memory: (phpunit.xml). Three suites: Unit, Feature, Integration.
 php artisan test --testsuite=Unit,Feature                     # what CI runs; Integration needs a real Meilisearch
@@ -107,7 +108,7 @@ There is no `Organisation` or `Hub` model.
 
 ### Key patterns
 
-**Multilingual content**: `Trove`, `Collection`, `CurriculumModule`, `GlossaryTerm` and the taxonomy models use `HasTranslations` (Spatie): JSON columns keyed by locale. The `set.locale` middleware wraps all web routes; the language switcher is `?locale=xx`. UI chrome strings go through `t('...')` (Translation.io gettext), not `__()`.
+**Multilingual content**: `Trove`, `Collection`, `CurriculumModule`, `GlossaryTerm` and the taxonomy models use `HasTranslations` (Spatie): JSON columns keyed by locale. The `set.locale` middleware wraps all web routes; the language switcher is `?locale=xx`. UI chrome strings go through `t('...')` (gettext), not `__()`.
 
 **Draft/versioning (app-owned shadow-draft/canonical model)**: Each logical Trove is one **canonical** row plus at most one **shadow-draft** row (`published_id → canonical.id`, `unique(published_id)`). `published_at` is the sole source of truth for "published". Two derived state axes: `Trove::publicationState()` → `App\Enums\PublicationState` (Draft / Published / PendingChanges) and `Trove::reviewState()` → `App\Enums\ReviewState` (None / InReview / Reviewed), each with a DB-mirror scope (`scopeWithPublicationState`, `scopeWithReviewState`) that must stay in parity with the accessor (`tests/Feature/Models/TroveStateParityTest.php` locks this).
 
@@ -148,7 +149,7 @@ app/
 resources/
   views/              # home_digital_sovereignty, trove, collection, curriculum/, components/, livewire/, layouts/
   css/app.css         # Tailwind entry + brand CSS variables
-lang/gettext/         # Translation.io catalogues per locale
+lang/gettext/         # gettext UI-string catalogues per locale (written by translations:import)
 routes/web.php        # all public routes, under set.locale
 database/
   curriculum/         # course content as YAML (modules + sessions + items, glossary, toolkit), read by the seeders
