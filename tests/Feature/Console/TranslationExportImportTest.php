@@ -2,6 +2,8 @@
 
 use App\Models\CurriculumModule;
 use App\Models\SiteContent;
+use App\Models\Tag;
+use App\Models\TagType;
 use App\Support\Translation\DocxReader;
 use App\Support\Translation\DocxWriter;
 use App\Support\Translation\GettextCatalogue;
@@ -251,3 +253,19 @@ it('refuses to sync with Translation.io', function (string $command) {
         ->expectsOutputToContain('Translation.io sync is disabled')
         ->assertFailed();
 })->with(['translation:sync', 'translation:init', 'translation:sync_and_purge', 'translation:sync_and_show_purgeable']);
+
+it('exports tag groups with their tags in the library scope', function () {
+    $type = TagType::factory()->create(['label' => ['en' => 'Themes', 'fr' => 'Thèmes'], 'description' => ['en' => 'What it is about']]);
+    $tag = Tag::factory()->ofType($type)->create(['name' => ['en' => 'Data ownership', 'fr' => 'Propriété des données']]);
+    $other = Tag::factory()->create(['name' => ['en' => 'Somewhere else']]);
+
+    $index = app(SegmentCollector::class)->index('fr', ['library']);
+
+    expect($index["tagtype:{$type->id}:label"]->targetText())->toBe('Thèmes')
+        ->and($index["tag:{$tag->id}:name"]->sourceText())->toBe('Data ownership')
+        ->and($index["tag:{$tag->id}:name"]->targetText())->toBe('Propriété des données')
+        ->and($index)->toHaveKey("tag:{$other->id}:name");
+
+    $this->artisan('translations:export', ['--out' => $this->out, '--locale' => ['fr'], '--scope' => ['library']])
+        ->assertSuccessful();
+});
