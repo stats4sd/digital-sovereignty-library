@@ -77,7 +77,7 @@ Everything org-specific is meant to live in `.env` + `config/branding.php`, not 
 - Colours/font: CSS variables under `:root` in `resources/css/app.css` (`--brand-primary`, `--brand-secondary`, `--brand-bg`, `--brand-footer-bg`, `--brand-footer-text`, `--brand-font`). `AdminPanelProvider` even regex-scrapes `--brand-primary` out of `app.css` at runtime to colour the Filament admin panel — see `app/Providers/Filament/AdminPanelProvider.php::brandPrimary()`.
 - Logo (`public/images/logo.png`) and banner (`public/images/banner.png`) are optional; views hide them automatically if the file doesn't exist.
 - Languages are **not** a static config array — they're managed at runtime via the admin panel ("Site Options" → `SiteSetting` model, `locales` JSON column) and read through `config('branding.locales', ...)` with an `['en' => 'English']` fallback everywhere. `config('app.locales')` is the legacy/static equivalent still used in a few places (media collection registration). When adding locale-aware code, prefer `config('branding.locales', ...)`.
-- UI string translation (not content translation) goes through Translation.io (`config/translation.php`, `TRANSLATIONIO_KEY`) — optional, only needed for multi-language UI chrome.
+- UI string translation (not content translation) uses gettext catalogues in `lang/gettext/`, maintained with `php artisan translations:export` / `translations:import` (`docs/translation/README.md`). Translation.io is retired and its sync commands are disabled.
 
 ## Architecture
 

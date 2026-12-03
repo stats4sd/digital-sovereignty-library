@@ -54,13 +54,10 @@ return [
      * the database. English is the default on a fresh install. To add or remove
      * languages, use the admin panel.
      *
-     * Translation strings are managed via Translation.io (https://translation.io).
-     * If you want translated UI strings you will need to create your own
-     * Translation.io project, add your TRANSLATIONIO_KEY to .env, and update
-     * config/translation.php to match the locales configured in the admin panel.
-     * Run `php artisan translation:sync` to push/pull strings.
-     * For a single-language (English-only) site you can ignore Translation.io
-     * entirely - no key or sync is required.
+     * UI strings are translated in Word files exported with
+     * `php artisan translations:export` and brought back with
+     * `php artisan translations:import` (docs/translation/README.md).
+     * Translation.io is no longer used and its sync commands are disabled.
      */
 
     /*
