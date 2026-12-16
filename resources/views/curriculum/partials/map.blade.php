@@ -7,7 +7,7 @@
 @endphp
 
 <div class="text-center mb-4">
-    <h2 class="text-3xl font-bold text-brand-primary mb-2">{{ t('1. Take the Online Course') }}</h2>
+    <h2 class="text-3xl font-bold text-brand-primary mb-2">{{ t('Take the Online Course') }}</h2>
     <p class="text-gray-600 max-w-lg mx-auto">
         {{ t('Before you jump into build your toolkit, we recommend this path to help you learn the concepts and understand your own context. The trail suggests a route, but there\'s no wrong way through. Start wherever makes sense for you.') }}
     </p>

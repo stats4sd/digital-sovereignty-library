@@ -9,26 +9,9 @@
 
 <div id="toolkit" class="mt-20 scroll-mt-24">
     <div class="text-center mb-10">
-        <h2 class="text-3xl font-bold text-brand-primary mb-3">{{ t('2. Build Your Sovereign Toolkit') }}</h2>
+        <h2 class="text-3xl font-bold text-brand-primary mb-3">{{ t('Build Your Sovereign Toolkit') }}</h2>
         <p class="text-gray-600 max-w-xl mx-auto">{{ t('Tools your community can own and run.') }}</p>
     </div>
-
-    {{-- Featured: the Farm Hack Box (a toolkit module surfaced above the pillar grid) --}}
-    @if($pillars->has('farm-hack-box'))
-        @php $farmHackBox = $pillars['farm-hack-box']; @endphp
-        <a href="{{ route('toolkit.show', 'farm-hack-box') }}"
-            class="flex flex-col sm:flex-row sm:items-center gap-4 bg-white/60 border border-brand-secondary/40 rounded-2xl p-6 mb-6 hover-effect">
-            <div class="flex-1">
-                <div class="flex items-center gap-3 mb-1">
-                    <h3 class="text-brand-primary text-xl">{{ $farmHackBox->title }}</h3>
-                </div>
-                <p class="text-sm text-gray-600 leading-relaxed max-w-3xl" data-glossary-scope>{{ Str::limit(strip_tags($farmHackBox->description), 220) }}</p>
-            </div>
-            <span class="self-start sm:self-center whitespace-nowrap text-sm font-semibold border border-brand-primary/30 rounded-lg px-4 py-1.5 text-brand-primary">
-                {{ t('Learn more') }} <x-dir-arrow />
-            </span>
-        </a>
-    @endif
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         @foreach($pillarLayout as $key => $layout)
@@ -47,4 +30,21 @@
             @endif
         @endforeach
     </div>
+
+    {{-- Featured: the Farm Hack Box (a toolkit module surfaced below the pillar grid) --}}
+    @if($pillars->has('farm-hack-box'))
+        @php $farmHackBox = $pillars['farm-hack-box']; @endphp
+        <a href="{{ route('toolkit.show', 'farm-hack-box') }}"
+            class="flex flex-col sm:flex-row sm:items-center gap-4 bg-white/60 border border-brand-secondary/40 rounded-2xl p-6 mt-6 hover-effect">
+            <div class="flex-1">
+                <div class="flex items-center gap-3 mb-1">
+                    <h3 class="text-brand-primary text-xl">{{ $farmHackBox->title }}</h3>
+                </div>
+                <p class="text-sm text-gray-600 leading-relaxed max-w-3xl" data-glossary-scope>{{ Str::limit(strip_tags($farmHackBox->description), 220) }}</p>
+            </div>
+            <span class="self-start sm:self-center whitespace-nowrap text-sm font-semibold border border-brand-primary/30 rounded-lg px-4 py-1.5 text-brand-primary">
+                {{ t('Learn more') }} <x-dir-arrow />
+            </span>
+        </a>
+    @endif
 </div>
