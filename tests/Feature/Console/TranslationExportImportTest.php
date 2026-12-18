@@ -86,7 +86,16 @@ it('exports every scope as docx and txt files per locale, with a word-count summ
             ->and(File::exists("$this->out/$locale/$locale-01-interface.txt"))->toBeTrue();
     }
 
-    expect(File::get("$this->out/word-counts.csv"))->toContain('fr,fr-01-interface,');
+    expect(File::exists("$this->out/word-counts.csv"))->toBeFalse()
+        ->and(File::get("$this->out/fr/word-counts.csv"))->toContain('fr,fr-01-interface,')->not->toContain('ar,')
+        ->and(File::get("$this->out/ar/word-counts.csv"))->toContain('ar,ar-01-interface,')->not->toContain('fr,');
+
+    $readme = File::get("$this->out/README.txt");
+
+    expect($readme)->toContain('Content last exported: '.now()->toDateString())
+        ->toContain('- 2 forms: fr')
+        ->toContain('- 6 forms: ar')
+        ->toMatch('/Total word count in English: [\d,]+\n/');
 
     $interface = (new DocxReader)->read("$this->out/fr/fr-01-interface.docx");
 
