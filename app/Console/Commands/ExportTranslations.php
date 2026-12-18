@@ -63,17 +63,20 @@ class ExportTranslations extends Command
         $out = $this->option('out') ?: storage_path('app/translation-export/'.now()->format('Y-m-d'));
         File::ensureDirectoryExists($out);
 
+        $withDrafts = (bool) $this->option('with-drafts');
         $counts = [];
+        $pluralForms = [];
 
         foreach ($locales as $locale) {
             $language = sprintf('%s (%s)', $available[$locale] ?? $locale, $locale);
-            $documents = $collector->documents($locale, $scopes, (bool) $this->option('with-drafts'), (bool) $this->option('blank'));
+            $documents = $collector->documents($locale, $scopes, $withDrafts, (bool) $this->option('blank'));
 
             File::ensureDirectoryExists("$out/$locale");
 
             foreach ($documents as $document) {
                 $base = "$out/$locale/$locale-{$document['slug']}";
-                $segments = array_merge(...array_column($document['sections'], 'segments'));
+                $segments = $this->segments($document);
+                $pluralForms[$locale] = max([$pluralForms[$locale] ?? 0, ...array_values($this->pluralGroups($segments))]);
 
                 if (in_array('docx', $formats, true)) {
                     (new DocxWriter($locale, $source, $this->isRtl($locale)))->write(
@@ -91,35 +94,26 @@ class ExportTranslations extends Command
 
                 $untranslated = array_filter($segments, fn (Segment $segment) => ! $segment->isTranslated());
 
-                $counts[] = [
+                $counts[$locale][] = [
                     'locale' => $locale,
                     'file' => "$locale-{$document['slug']}",
                     'segments' => count($segments),
-                    'source_words' => array_sum(array_map(fn (Segment $segment) => $segment->sourceWords(), $segments)),
+                    'source_words' => $this->words($segments),
                     'untranslated_segments' => count($untranslated),
-                    'untranslated_words' => array_sum(array_map(fn (Segment $segment) => $segment->sourceWords(), $untranslated)),
+                    'untranslated_words' => $this->words($untranslated),
                 ];
             }
+
+            $this->writeCounts("$out/$locale/word-counts.csv", $counts[$locale] ?? []);
         }
 
-        $this->writeCounts($out, $counts);
-        File::put("$out/README.txt", implode("\n\n", $this->instructions())."\n");
+        // Exporting the source locale itself gives every English string exactly once: plural
+        // strings in their two English forms, whatever the target languages need.
+        $english = $collector->documents($source, $scopes, $withDrafts, blank: true);
 
-        // The English volume is the same for every language, so show it once.
-        $first = $locales[0];
-        $rows = array_values(array_filter($counts, fn (array $row) => $row['locale'] === $first));
+        File::put("$out/README.txt", $this->readme($english, $pluralForms));
 
-        $this->table(
-            ['File', 'Segments', 'English words'],
-            array_map(fn (array $row) => [substr($row['file'], strlen($first) + 1), $row['segments'], number_format($row['source_words'])], $rows),
-        );
-        $this->info(sprintf(
-            'Total per language: %s segments, %s English words. %d language(s) written to %s',
-            number_format(array_sum(array_column($rows, 'segments'))),
-            number_format(array_sum(array_column($rows, 'source_words'))),
-            count($locales),
-            $out,
-        ));
+        $this->summary($counts, $english, $out);
 
         if ($this->option('zip')) {
             $this->info('Zip: '.$this->zip($out));
@@ -138,7 +132,7 @@ class ExportTranslations extends Command
     {
         return [
             'How to use this file: type or correct the translation in the right-hand column. The English column is for reference only.',
-            'Please do not edit the grey "Reference" column: the small code in it is how each translation finds its way back onto the website. You may leave a row untranslated; empty rows are skipped when the file is imported.',
+            'Please do not edit the grey "Reference" column: the codes there will let us re-import the translations back into the library website. You may leave a row untranslated; empty rows are skipped when the file is imported.',
             'Keep placeholders such as %d, %s, %1$d or :total exactly as they are (they are replaced by numbers or names on the page), and keep bold, italics and links on the equivalent words of your translation.',
             'Long texts are split into one row per paragraph, list item or heading. Please keep one translated paragraph per row and do not merge or split rows.',
         ];
@@ -165,17 +159,145 @@ class ExportTranslations extends Command
         return implode("\n", $lines);
     }
 
-    /** @param  list<array<string, int|string>>  $counts */
-    private function writeCounts(string $out, array $counts): void
+    /**
+     * @param  array{sections: list<array{segments: list<Segment>}>}  $document
+     * @return list<Segment>
+     */
+    private function segments(array $document): array
     {
-        $handle = fopen("$out/word-counts.csv", 'w');
+        return array_merge(...array_column($document['sections'], 'segments'));
+    }
+
+    /** @param  array<Segment>  $segments */
+    private function words(array $segments): int
+    {
+        return array_sum(array_map(fn (Segment $segment) => $segment->sourceWords(), $segments));
+    }
+
+    /**
+     * Interface plural strings among the segments (`ui:<hash>/<form>`), with how many plural
+     * forms each one was exported in.
+     *
+     * @param  list<Segment>  $segments
+     * @return array<string, int> base id => number of forms
+     */
+    private function pluralGroups(array $segments): array
+    {
+        $groups = [];
+
+        foreach ($segments as $segment) {
+            if (preg_match('#^(ui:[^/]+)/(\d+)$#', $segment->id, $match)) {
+                $groups[$match[1]] = max($groups[$match[1]] ?? 0, (int) $match[2] + 1);
+            }
+        }
+
+        return $groups;
+    }
+
+    /** @param  list<array<string, int|string>>  $rows */
+    private function writeCounts(string $path, array $rows): void
+    {
+        $handle = fopen($path, 'w');
         fputcsv($handle, ['locale', 'file', 'segments', 'source_words', 'untranslated_segments', 'untranslated_words']);
 
-        foreach ($counts as $row) {
+        foreach ($rows as $row) {
             fputcsv($handle, $row);
         }
 
         fclose($handle);
+    }
+
+    /**
+     * Prints one row per file, giving the range across languages where the counts differ
+     * (only the interface file does, because of plural forms).
+     *
+     * @param  array<string, list<array<string, int|string>>>  $counts  locale => rows
+     * @param  list<array{slug: string, sections: list<array{segments: list<Segment>}>}>  $english
+     */
+    private function summary(array $counts, array $english, string $out): void
+    {
+        $byFile = [];
+        $totals = [];
+
+        foreach ($counts as $locale => $rows) {
+            foreach ($rows as $row) {
+                $byFile[substr($row['file'], strlen($locale) + 1)][] = $row;
+            }
+
+            $totals[] = ['segments' => array_sum(array_column($rows, 'segments')), 'source_words' => array_sum(array_column($rows, 'source_words'))];
+        }
+
+        $this->table(
+            ['File', 'Segments', 'English words'],
+            array_map(
+                fn (string $file, array $rows) => [$file, $this->range(array_column($rows, 'segments')), $this->range(array_column($rows, 'source_words'))],
+                array_keys($byFile),
+                $byFile,
+            ),
+        );
+
+        $this->info(sprintf(
+            'Total per language: %s segments, %s English words. English source text: %s words. %d language(s) written to %s',
+            $this->range(array_column($totals, 'segments')),
+            $this->range(array_column($totals, 'source_words')),
+            number_format(array_sum(array_map(fn (array $document) => $this->words($this->segments($document)), $english))),
+            count($counts),
+            $out,
+        ));
+
+        if (count(array_unique(array_column($totals, 'segments'))) > 1) {
+            $this->line('Counts differ between languages because of plural forms: see README.txt.');
+        }
+    }
+
+    /** @param  list<int>  $values */
+    private function range(array $values): string
+    {
+        if ($values === []) {
+            return '0';
+        }
+
+        $lowest = min($values);
+        $highest = max($values);
+
+        return $lowest === $highest
+            ? number_format($lowest)
+            : number_format($lowest).'–'.number_format($highest);
+    }
+
+    /**
+     * @param  list<array{slug: string, sections: list<array{segments: list<Segment>}>}>  $english
+     * @param  array<string, int>  $pluralForms  target locale => plural forms in its export
+     */
+    private function readme(array $english, array $pluralForms): string
+    {
+        $files = count($english);
+        $englishWords = number_format(array_sum(array_map(fn (array $document) => $this->words($this->segments($document)), $english)));
+        $date = now()->toDateString();
+
+        return <<<README
+            # README - Digital Sovereignty Library / Curriculum Translation Files
+
+            Content last exported: $date
+
+            This folder contains all the text from the website and current content of the curriculum and library, ready for translation from English into multiple languages. Each target language has a folder containing $files text and $files Word documents. The .txt and .docx files have the same content - we made both so the translators can choose the easiest format to work with.
+
+            We also have 2 versions of the export - one that includes the machine-generated translations, and one that does not. Again - this is so the translators can pick the easiest version to work with for each language.
+
+            The word-counts.csv in each language folder shows the number of segments and words for each of the $files files:
+
+            - locale: the target locale
+            - file: the filename
+            - segments: the number of segments (paragraphs, snippets, etc.) to translate
+            - source_words: number of words in English
+            - untranslated_segments: number of segments without a machine translation
+            - untranslated_words: number of words without a machine translation
+
+            The number of segments and full count of source words may be slightly different for each language, due to required plural forms for sentences with a number as a variable ("1 module"; "2 modules", etc).
+
+            Total word count in English: $englishWords
+
+            README;
     }
 
     private function zip(string $out): string

@@ -10,7 +10,6 @@ use App\Models\CurriculumSessionItem;
 use App\Models\GlossaryTerm;
 use App\Models\Scopes\DraftScope;
 use App\Models\SiteContent;
-use App\Models\Tag;
 use App\Models\TagType;
 use App\Models\Trove;
 use App\Models\TroveType;
@@ -480,7 +479,7 @@ class SegmentCollector
                 ...$this->field($tagType, 'description', "tagtype:{$tagType->id}:description", 'Tag group description'),
             ];
 
-            foreach (Tag::query()->where('tag_type_id', $tagType->id)->orderBy('id')->get() as $tag) {
+            foreach ($tagType->tags()->orderBy('id')->get() as $tag) {
                 array_push($segments, ...$this->field($tag, 'name', "tag:{$tag->id}:name", 'Tag'));
             }
 

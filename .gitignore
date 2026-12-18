@@ -22,3 +22,5 @@ yarn-error.log
 data.ms
 storage/media-library/temp
 .DS_Store
+*.sql
+*.sql.gz

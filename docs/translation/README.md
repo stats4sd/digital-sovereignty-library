@@ -22,8 +22,12 @@ One folder per language, one numbered file per area of the site:
 | `NN-glossary` | `glossary` | `GlossaryTerm` | live server |
 | `NN-library-resources`, `NN-library-collections-types-and-tags` | `library` | published `Trove`s, `Collection`, `TroveType`, `TagType`, `Tag` | live server |
 
-Also written: `word-counts.csv` (segments and English words per file, plus how much has no
-translation yet, per language) and `README.txt` (the instructions shown at the top of each file).
+Also written:
+
+- `<locale>/word-counts.csv` in each language folder: segments and English words per file, plus how much has no translation yet.
+- `README.txt` at the top: an overview for whoever hands the files on (export date, what is in each folder, the CSV columns, why counts differ per language, and the total English word count). The translator instructions are in each `.docx` itself.
+
+The counts of `01-interface` differ between languages: each plural string becomes one segment per plural form of the target language (1 for Chinese, 6 for Arabic), each repeating the English singular or plural. The console summary shows those as a range; the README's English total counts every English string once.
 
 Not exported: links and uploaded files per language (`external_links`, `video_links`, media),
 which are choices of *which* resource to show rather than text to translate; the admin panel;
